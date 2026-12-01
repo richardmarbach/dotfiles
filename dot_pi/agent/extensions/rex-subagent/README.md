@@ -60,8 +60,28 @@ You are a codebase research agent. ...
 | `model`, `thinking` | Default: picked by [task sizing](#task-sizing), then the agent's values, then the parent's current model and thinking level. |
 | `tools` | Tool allowlist passed to `--tools`. Default: the agent's tools. |
 | `keep_open` | Leave the child running in its tab after it reports. Default: the inverse of the agent's `auto-exit`. |
+| `background` | Return right after the tab opens instead of waiting for the report. Default: `false`. |
 
 Run several `rex_subagent` calls in one assistant message to run subagents in parallel.
+
+## Background subagents
+
+With `background: true` the call returns as soon as the tab opens, so the parent can keep working. When the child
+reports, its result is injected as a `rex-subagent-result` message (steered into the current run, or starting a new
+turn if the parent is idle). The footer shows how many are still running.
+
+To block on them, the parent calls `rex_subagent_wait`:
+
+| Name | Description |
+| --- | --- |
+| `names` | Labels to wait for. Default: every background subagent that has not reported yet. |
+| `any` | Return as soon as one finishes. Default: wait for all. |
+| `timeout_seconds` | Stop waiting after this long and list the ones still running. `0` just checks status. |
+
+Reports returned by `rex_subagent_wait` are not delivered again as messages. Pressing Escape stops the wait but not
+the subagents; any report that finished meanwhile is delivered as a message. Background subagents are not cancelled
+with the parent's Escape — close their tabs to stop them. Their watchers stop when the parent session ends or reloads.
+A spawning child does not report to its own parent while it still has background subagents pending.
 
 ## Task sizing
 
