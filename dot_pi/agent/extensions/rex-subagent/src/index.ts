@@ -422,14 +422,25 @@ function registerTool(pi: ExtensionAPI, agents: AgentDefinition[], getMode: () =
 			const spawned = await spawnSubagent(pi, ctx, params, getMode(), (label) => bg.runs.has(label), signal, onUpdate);
 
 			if (params.background) {
+				const stop = bg.stop.signal;
 				let activity: string | undefined;
+				const work = collectReport(pi, spawned, stop, (latest) => {
+					activity = latest;
+					const tracked = bg.runs.get(spawned.label);
+					if (tracked) tracked.activity = latest;
+				}).catch((error): Report | undefined =>
+					stop.aborted
+						? undefined
+						: {
+								text: `Lost track of subagent ${spawned.label}: ${error instanceof Error ? error.message : String(error)}. Its tab may still be running; run dir ${spawned.runDir}`,
+								details: spawned.details({ status: "error" }),
+								isError: true,
+							},
+				);
 				const run = trackRun(
 					bg.runs,
 					spawned.label,
-					collectReport(pi, spawned, bg.stop.signal, (latest) => {
-						activity = latest;
-						if (run) run.activity = latest;
-					}),
+					work,
 					(finished) => {
 						bg.deliver(finished);
 						bg.changed();
