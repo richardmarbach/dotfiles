@@ -147,13 +147,13 @@ function buildParameters(agents: AgentDefinition[]) {
 		model: Type.Optional(
 			Type.String({
 				description:
-					"Model, or a family like anthropic/claude-opus-* for its newest version. Omit to let a classifier pick one from the task's size within the session's subagent mode (falls back to the agent's model, then the current model)",
+					"Model, or a family like anthropic/claude-opus-* for its newest version. Omit to let a classifier pick one from the task's size and difficulty within the session's subagent mode (falls back to the agent's model, then the current model)",
 			}),
 		),
 		thinking: Type.Optional(
 			StringEnum(["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const, {
 				description:
-					"Thinking level. Omit to let a classifier pick one from the task's size (falls back to the agent's level, then the current level)",
+					"Thinking level. Omit to let a classifier pick one from the task's difficulty (falls back to the agent's level, then the current level)",
 			}),
 		),
 		tools: Type.Optional(

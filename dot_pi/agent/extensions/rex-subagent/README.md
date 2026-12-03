@@ -89,36 +89,43 @@ When a call leaves `model` or `thinking` unset, the parent asks a decision model
 `typesafe/jev-latest`, else the first available one) three questions about the task and the agent's role, in one
 request:
 
-- **Size** (score) picks the model. It judges scope only: files, steps, and whether the approach is given. It is told
-  to ignore wording about importance or risk, so "be careful, this is production" does not upgrade the model.
-- **Effort** (score) picks the thinking level: `low` mechanical, `medium` ordinary care, `high` subtle logic or edge
-  cases, `xhigh` concurrency, security or data integrity.
-- **Review** (yes/no) sends reviews, audits and critiques of existing work to the review model whatever their size.
+- **Size** (score): `small`, `medium` or `large`. It judges scope only: files, steps and how much must be read.
+- **Difficulty** (score): `mechanical`, `routine`, `tricky` or `hard`. It judges how hard each step is to get right,
+  not how much work there is, so a fifty-file rename that follows one pattern is mechanical. Both questions are told
+  to ignore wording about importance or care, so "be careful, this is production" does not upgrade the model.
+- **Review** (yes/no) sends reviews, audits and critiques of existing work to the top rung whatever their size.
   Acting on review feedback is not a review. The answer counts as yes at a probability of 0.7 or more.
 
-| Size | Description | `claude` (default) | `openai` | `mixed` |
-| --- | --- | --- | --- | --- |
-| trivial | one specific lookup, command or one-line edit | `claude-haiku-*` | `gpt-*-luna` | `claude-haiku-*` |
-| small | self-contained, one or two files, approach clear | `claude-haiku-*` | `gpt-*-luna` | `gpt-*-luna` |
-| medium | several files or steps, the task says what to do | `claude-sonnet-*` | `gpt-*-sol` | `claude-sonnet-*` |
-| large | many files, or the goal is named but not the approach | `claude-sonnet-*` | `gpt-*-sol` | `gpt-*-sol` |
-| very large | open-ended design across a whole system | `claude-opus-*` | `gpt-*-astra` | `claude-opus-*` |
-| review (any size) | | `claude-opus-*` | `gpt-*-astra` | `claude-opus-*` |
+Each score rounds to the nearest level, and `grid[difficulty][size]` picks a rung and a thinking level:
 
-Scores round to the nearest size, except "very large" needs a score of at least `topTierMinScore` (3.6). If the
-effort question has no answer, the size's own thinking level is used. `thinkingRanges` then clamps the chosen
-thinking level per model or family; by default `claude-opus-*` stays between `medium` and `high`. A `thinking` passed
-in the call is never clamped.
+| Difficulty \ size | small | medium | large |
+| --- | --- | --- | --- |
+| mechanical | cheap, low | cheap, low | mid, low |
+| routine | cheap, medium | mid, medium | mid, high |
+| tricky | top, medium | top, medium | top, medium |
+| hard | top, high | top, high | top, high |
+
+The mode's ladder turns the rung into a model:
+
+| Rung | `claude` (default) | `openai` | `mixed` |
+| --- | --- | --- | --- |
+| cheap | `claude-haiku-*` | `gpt-*-luna` | `gpt-*-luna` |
+| mid | `claude-sonnet-*` | `gpt-*-sol` | `claude-sonnet-*` |
+| top | `claude-opus-*` | `gpt-*-astra` | `claude-opus-*` |
+
+A review keeps its cell's thinking level but moves to the top rung. `thinkingRanges` then clamps the chosen
+thinking level per model or family; by default `claude-opus-*` stays between `medium` and `high`. A `thinking`
+passed in the call is never clamped.
 
 A selection overrides the agent's `model` and `thinking`; those become fallbacks. Sizing falls back to them when no
-decision model is available, the request errors or takes longer than `timeoutMs`, the size answer's confidence is
+decision model is available, the request errors or takes longer than `timeoutMs`, either score is missing or its confidence is
 below `minConfidence`, or the chosen model has no credentials. If the fallback model's provider is not used by the
-mode (say, a Claude agent default in `openai` mode), the mode's middle size is used instead. The result and progress
-line show the choice and why, e.g. `auto: small, review, effort high (90%)`, `defaults: no classifier available` or
-`openai fallback: medium; timeout`.
+mode (say, a Claude agent default in `openai` mode), the `fallback` cell (`mid`, `medium`) is used instead. The result and progress
+line show the choice and why, e.g. `auto: small, tricky, review (90%)`, `defaults: no classifier available` or
+`openai fallback: mid; timeout`.
 
 Every spawn appends a line to `~/.pi/agent/rex-subagent-decisions.jsonl`: time, cwd, mode, agent, the task (first
-400 characters) and its length, the raw scores, and the chosen model, thinking level and note. Use it to tune the
+4000 characters) and its length, the raw scores, and the chosen model, thinking level and note. Use it to tune the
 descriptions against real tasks. Set `"log": false` to turn it off.
 
 ## Modes
@@ -134,7 +141,7 @@ whatever the mode.
 
 ## Staying current
 
-Anywhere a model is named (tiers, agent `model:` frontmatter, the `model` parameter) you can give a family with `*`
+Anywhere a model is named (ladders, agent `model:` frontmatter, the `model` parameter) you can give a family with `*`
 in place of the version, like `anthropic/claude-opus-*` or `openai-codex/gpt-*-sol`. It resolves at spawn time to the
 highest version among models with working credentials, comparing versions numerically and skipping dated snapshots
 such as `claude-opus-4-5-20251101`. A new release is used as soon as pi's model catalog lists it (`pi update`); nothing
@@ -142,9 +149,10 @@ in this extension or the agent files needs editing. Pin an exact ID when you wan
 
 ## Configuration
 
-Override any of the above in `~/.pi/agent/rex-subagent.json`. Top-level keys replace the defaults; `tiers` replaces
-the whole list, may have any length, and every tier must name a model for all three modes. `efforts` and
-`overrides` work the same way; an override is any yes/no question with a `threshold` and a model per mode.
+Override any of the above in `~/.pi/agent/rex-subagent.json`. Top-level keys replace the defaults. `sizes`,
+`difficulties`, `ladders`, `grid` and `fallback` are checked together: the grid needs one row per difficulty and
+one cell per size, and every rung it names must exist in all three ladders. If any of them is invalid, all five fall
+back to the defaults. An override is any yes/no question with a `threshold` and a `rung`.
 
 ```json
 {
@@ -153,20 +161,20 @@ the whole list, may have any length, and every tier must name a model for all th
   "classifier": "typesafe/jev-latest",
   "timeoutMs": 10000,
   "minConfidence": 0,
-  "topTierMinScore": 3.6,
   "log": true,
   "thinkingRanges": [{ "model": "anthropic/claude-opus-*", "min": "medium", "max": "high" }],
-  "tiers": [
-    {
-      "size": "trivial",
-      "description": "A lookup or one-line change",
-      "models": {
-        "claude": { "model": "anthropic/claude-haiku-*", "thinking": "low" },
-        "openai": { "model": "openai-codex/gpt-*-luna", "thinking": "low" },
-        "mixed": { "model": "anthropic/claude-haiku-*", "thinking": "low" }
-      }
-    }
-  ]
+  "ladders": {
+    "claude": { "cheap": "anthropic/claude-haiku-*", "mid": "anthropic/claude-sonnet-*", "top": "anthropic/claude-opus-*" },
+    "openai": { "cheap": "openai-codex/gpt-*-luna", "mid": "openai-codex/gpt-*-sol", "top": "openai-codex/gpt-*-astra" },
+    "mixed": { "cheap": "openai-codex/gpt-*-luna", "mid": "anthropic/claude-sonnet-*", "top": "anthropic/claude-opus-*" }
+  },
+  "grid": [
+    [{ "rung": "cheap", "thinking": "low" }, { "rung": "cheap", "thinking": "low" }, { "rung": "mid", "thinking": "low" }],
+    [{ "rung": "cheap", "thinking": "medium" }, { "rung": "mid", "thinking": "medium" }, { "rung": "mid", "thinking": "high" }],
+    [{ "rung": "top", "thinking": "medium" }, { "rung": "top", "thinking": "medium" }, { "rung": "top", "thinking": "medium" }],
+    [{ "rung": "top", "thinking": "high" }, { "rung": "top", "thinking": "high" }, { "rung": "top", "thinking": "high" }]
+  ],
+  "fallback": { "rung": "mid", "thinking": "medium" }
 }
 ```
 

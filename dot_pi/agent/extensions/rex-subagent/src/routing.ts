@@ -9,28 +9,28 @@ export const DEFAULT_MODE: Mode = "claude";
 
 export interface ModelChoice {
 	model: string;
-	/** Used when the effort question has no answer. */
 	thinking: string;
 }
 
-export interface Tier {
-	size: string;
+/** One step of a scored question, lowest first. */
+export interface Level {
+	name: string;
 	description: string;
-	models: Record<Mode, ModelChoice>;
 }
 
-export interface Effort {
+/** A rung on the mode's model ladder (e.g. "mid") and the thinking level to run it with. */
+export interface Cell {
+	rung: string;
 	thinking: string;
-	description: string;
 }
 
-/** A yes/no question that, when answered yes, replaces the tier's model, e.g. sending reviews to Opus. */
+/** A yes/no question that, when answered yes, moves the task to another rung, e.g. sending reviews to the top model. */
 export interface ModelOverride {
 	id: string;
 	instructions: string;
 	criteria: { true: string; false: string };
 	threshold: number;
-	models: Record<Mode, string>;
+	rung: string;
 }
 
 /** Keeps automatically chosen thinking levels for a model (or family) within [min, max]. */
@@ -48,11 +48,15 @@ export interface RoutingConfig {
 	classifier?: string;
 	timeoutMs: number;
 	minConfidence: number;
-	/** Scores round to the nearest tier, except the top tier needs at least this score. */
-	topTierMinScore: number;
 	log: boolean;
-	tiers: Tier[];
-	efforts: Effort[];
+	sizes: Level[];
+	difficulties: Level[];
+	/** Model per rung, per mode. */
+	ladders: Record<Mode, Record<string, string>>;
+	/** grid[difficulty][size]. */
+	grid: Cell[][];
+	/** Used when sizing fails and the default model's provider is not in the mode. */
+	fallback: Cell;
 	overrides: ModelOverride[];
 	thinkingRanges: ThinkingRange[];
 }
@@ -71,27 +75,20 @@ export interface ClassifierOutcome {
 }
 
 export interface Selection {
-	tier: Tier;
+	size: Level;
+	difficulty: Level;
 	choice: ModelChoice;
 	confidence: number;
-	effort?: string;
 	override?: string;
 }
 
 export const SIZE_QUESTION = "size";
-export const EFFORT_QUESTION = "effort";
+export const DIFFICULTY_QUESTION = "difficulty";
 
 const SIZE_INSTRUCTIONS =
-	"How much work is this task for an autonomous coding agent? Judge only its scope: how many files and steps it involves, and whether the approach is given or must be worked out. Ignore wording about importance, care or risk.";
-const EFFORT_INSTRUCTIONS =
-	"How much careful reasoning does each step of this task need? Consider subtle logic, edge cases, concurrency, security and how easy a mistake would be to miss. Ignore how much work there is.";
-
-const haiku = "anthropic/claude-haiku-*";
-const sonnet = "anthropic/claude-sonnet-*";
-const opus = "anthropic/claude-opus-*";
-const luna = "openai-codex/gpt-*-luna";
-const sol = "openai-codex/gpt-*-sol";
-const astra = "openai-codex/gpt-*-astra";
+	"How much work is this task for an autonomous coding agent? Judge only its scope: how many files and steps it involves, and how much must be read or explored. Ignore how hard or risky the work is, and ignore wording about importance or care.";
+const DIFFICULTY_INSTRUCTIONS =
+	"How hard is each step of this task to get right? Judge only the reasoning each step needs, not how much work there is: a change across fifty files that follows one clear pattern is mechanical. Most delegated tasks are mechanical or routine. Ignore wording that urges care or stresses importance.";
 
 export const DEFAULT_ROUTING: RoutingConfig = {
 	enabled: true,
@@ -99,63 +96,61 @@ export const DEFAULT_ROUTING: RoutingConfig = {
 	classifier: "typesafe/jev-latest",
 	timeoutMs: 10_000,
 	minConfidence: 0,
-	topTierMinScore: 3.6,
 	log: true,
-	tiers: [
+	sizes: [
+		{ name: "small", description: "One or two files or a handful of steps; a focused lookup or edit" },
+		{ name: "medium", description: "Several files or steps with some investigation" },
 		{
-			size: "trivial",
+			name: "large",
+			description: "Many files or a long multi-step job, such as a feature, a broad refactor, or a wide research sweep",
+		},
+	],
+	difficulties: [
+		{
+			name: "mechanical",
 			description:
-				"Read or change one specific thing whose location is given or easy to find: look up a value, run one command, make a one-line edit",
-			models: {
-				claude: { model: haiku, thinking: "low" },
-				openai: { model: luna, thinking: "low" },
-				mixed: { model: haiku, thinking: "low" },
-			},
+				"The steps are spelled out or obvious, such as renames, moving code, applying a given recipe, collecting or summarising facts",
+		},
+		{ name: "routine", description: "Standard patterns and some judgement; mistakes are easy to spot" },
+		{
+			name: "tricky",
+			description: "Subtle logic, interacting parts, an unclear root cause, or a non-obvious approach to work out",
 		},
 		{
-			size: "small",
-			description: "A self-contained change or investigation in one or two files, with the approach already clear from the task",
-			models: {
-				claude: { model: haiku, thinking: "medium" },
-				openai: { model: luna, thinking: "medium" },
-				mixed: { model: luna, thinking: "medium" },
-			},
-		},
-		{
-			size: "medium",
-			description: "Touches several files or needs several steps and some investigation, but the task says what to do",
-			models: {
-				claude: { model: sonnet, thinking: "medium" },
-				openai: { model: sol, thinking: "medium" },
-				mixed: { model: sonnet, thinking: "medium" },
-			},
-		},
-		{
-			size: "large",
-			description: "A feature or refactor across many files, or an investigation where the task names the goal but not the approach",
-			models: {
-				claude: { model: sonnet, thinking: "high" },
-				openai: { model: sol, thinking: "high" },
-				mixed: { model: sol, thinking: "high" },
-			},
-		},
-		{
-			size: "very large",
-			description: "Open-ended design across a whole system: the task asks to decide the approach or architecture, with many unknowns",
-			models: {
-				claude: { model: opus, thinking: "high" },
-				openai: { model: astra, thinking: "high" },
-				mixed: { model: opus, thinking: "high" },
-			},
+			name: "hard",
+			description:
+				"Concurrency, security, data integrity, protocol correctness, or designing an architecture, where errors are easy to miss",
 		},
 	],
-	efforts: [
-		{ thinking: "low", description: "Mechanical: the steps are obvious and mistakes are easy to spot" },
-		{ thinking: "medium", description: "Ordinary care: some judgement, but standard patterns apply" },
-		{ thinking: "high", description: "Tricky: subtle logic, edge cases, or reasoning about how parts interact" },
-		{ thinking: "xhigh", description: "Hard: concurrency, security, data integrity, or correctness that is easy to get subtly wrong" },
+	ladders: {
+		claude: { cheap: "anthropic/claude-haiku-*", mid: "anthropic/claude-sonnet-*", top: "anthropic/claude-opus-*" },
+		openai: { cheap: "openai-codex/gpt-*-luna", mid: "openai-codex/gpt-*-sol", top: "openai-codex/gpt-*-astra" },
+		mixed: { cheap: "openai-codex/gpt-*-luna", mid: "anthropic/claude-sonnet-*", top: "anthropic/claude-opus-*" },
+	},
+	grid: [
+		[
+			{ rung: "cheap", thinking: "low" },
+			{ rung: "cheap", thinking: "low" },
+			{ rung: "mid", thinking: "low" },
+		],
+		[
+			{ rung: "cheap", thinking: "medium" },
+			{ rung: "mid", thinking: "medium" },
+			{ rung: "mid", thinking: "high" },
+		],
+		[
+			{ rung: "top", thinking: "medium" },
+			{ rung: "top", thinking: "medium" },
+			{ rung: "top", thinking: "medium" },
+		],
+		[
+			{ rung: "top", thinking: "high" },
+			{ rung: "top", thinking: "high" },
+			{ rung: "top", thinking: "high" },
+		],
 	],
-	thinkingRanges: [{ model: opus, min: "medium", max: "high" }],
+	fallback: { rung: "mid", thinking: "medium" },
+	thinkingRanges: [{ model: "anthropic/claude-opus-*", min: "medium", max: "high" }],
 	overrides: [
 		{
 			id: "review",
@@ -166,29 +161,44 @@ export const DEFAULT_ROUTING: RoutingConfig = {
 				false: "The deliverable is a change, a plan, an answer or facts found in the code; this includes searches, investigations and acting on review feedback",
 			},
 			threshold: 0.7,
-			models: { claude: opus, openai: astra, mixed: opus },
+			rung: "top",
 		},
 	],
 };
 
 export const isMode = (value: unknown): value is Mode => MODES.includes(value as Mode);
 
-const tiersValid = (tiers: unknown): tiers is Tier[] =>
-	Array.isArray(tiers) && tiers.length > 0 && tiers.every((tier: Tier) => MODES.every((mode) => tier?.models?.[mode]?.model));
-const effortsValid = (efforts: unknown): efforts is Effort[] =>
-	Array.isArray(efforts) && efforts.length > 0 && efforts.every((effort: Effort) => effort?.thinking && effort.description);
-const overridesValid = (overrides: unknown): overrides is ModelOverride[] =>
-	Array.isArray(overrides) &&
-	overrides.every((o: ModelOverride) => o?.id && o.instructions && o.criteria && MODES.every((mode) => o.models?.[mode]));
+const levelsValid = (levels: unknown): levels is Level[] =>
+	Array.isArray(levels) && levels.length > 0 && levels.every((level: Level) => level?.name && level.description);
+
+const hasRung = (config: RoutingConfig, rung: unknown) =>
+	typeof rung === "string" && MODES.every((mode) => typeof config.ladders?.[mode]?.[rung] === "string");
+
+const cellValid = (config: RoutingConfig, cell: Cell | undefined) => !!cell?.thinking && hasRung(config, cell.rung);
+
+const tableValid = (config: RoutingConfig) =>
+	levelsValid(config.sizes) &&
+	levelsValid(config.difficulties) &&
+	Array.isArray(config.grid) &&
+	config.grid.length === config.difficulties.length &&
+	config.grid.every(
+		(row) => Array.isArray(row) && row.length === config.sizes.length && row.every((cell) => cellValid(config, cell)),
+	) &&
+	cellValid(config, config.fallback);
+
+const overridesValid = (config: RoutingConfig) =>
+	Array.isArray(config.overrides) &&
+	config.overrides.every((o) => o?.id && o.instructions && o.criteria && hasRung(config, o.rung));
+
+const TABLE_KEYS = ["sizes", "difficulties", "ladders", "grid", "fallback"] as const;
 
 export function loadRoutingConfig(path: string): RoutingConfig {
 	if (!existsSync(path)) return DEFAULT_ROUTING;
 	try {
 		const config = { ...DEFAULT_ROUTING, ...(JSON.parse(readFileSync(path, "utf8")) as Partial<RoutingConfig>) };
 		if (!isMode(config.defaultMode)) config.defaultMode = DEFAULT_MODE;
-		if (!tiersValid(config.tiers)) config.tiers = DEFAULT_ROUTING.tiers;
-		if (!effortsValid(config.efforts)) config.efforts = DEFAULT_ROUTING.efforts;
-		if (!overridesValid(config.overrides)) config.overrides = DEFAULT_ROUTING.overrides;
+		if (!tableValid(config)) for (const key of TABLE_KEYS) Object.assign(config, { [key]: DEFAULT_ROUTING[key] });
+		if (!overridesValid(config)) config.overrides = DEFAULT_ROUTING.overrides;
 		if (!Array.isArray(config.thinkingRanges)) config.thinkingRanges = DEFAULT_ROUTING.thinkingRanges;
 		return config;
 	} catch {
@@ -201,23 +211,18 @@ export const needsRouting = (request: SpawnRequest) => !request.model || !reques
 export const providerOf = (model: string) => model.split("/")[0];
 
 export function allowedProviders(config: RoutingConfig, mode: Mode): Set<string> {
-	return new Set([
-		...config.tiers.map((tier) => providerOf(tier.models[mode].model)),
-		...config.overrides.map((override) => providerOf(override.models[mode])),
-	]);
+	return new Set(Object.values(config.ladders[mode]).map(providerOf));
 }
+
+const levelCriteria = (levels: Level[]) => levels.map((level) => `${level.name}: ${level.description}`);
 
 export function routingContext(task: string, agent: AgentDefinition | undefined, config: RoutingConfig) {
 	const questions: Record<string, unknown> = {
-		[SIZE_QUESTION]: {
+		[SIZE_QUESTION]: { type: "score", instructions: SIZE_INSTRUCTIONS, criteria: levelCriteria(config.sizes) },
+		[DIFFICULTY_QUESTION]: {
 			type: "score",
-			instructions: SIZE_INSTRUCTIONS,
-			criteria: config.tiers.map((tier) => `${tier.size}: ${tier.description}`),
-		},
-		[EFFORT_QUESTION]: {
-			type: "score",
-			instructions: EFFORT_INSTRUCTIONS,
-			criteria: config.efforts.map((effort) => `${effort.thinking}: ${effort.description}`),
+			instructions: DIFFICULTY_INSTRUCTIONS,
+			criteria: levelCriteria(config.difficulties),
 		},
 	};
 	for (const override of config.overrides) {
@@ -229,40 +234,32 @@ export function routingContext(task: string, agent: AgentDefinition | undefined,
 	};
 }
 
-const finiteScore = (answer: ClassifierAnswer | undefined) =>
-	answer?.type === "score" && typeof answer.score === "number" && Number.isFinite(answer.score) ? answer.score : undefined;
+const scoreAnswer = (answer: ClassifierAnswer | undefined) =>
+	answer?.type === "score" && typeof answer.score === "number" && Number.isFinite(answer.score)
+		? { score: answer.score, confidence: answer.confidence ?? 0 }
+		: undefined;
 
-const clampIndex = (value: number, length: number) => Math.min(length - 1, Math.max(0, Math.round(value)));
-
-export function tierIndex(score: number, config: RoutingConfig): number {
-	const index = clampIndex(score, config.tiers.length);
-	return index === config.tiers.length - 1 && index > 0 && score < config.topTierMinScore ? index - 1 : index;
-}
+export const levelIndex = (score: number, length: number) => Math.min(length - 1, Math.max(0, Math.round(score)));
 
 export function selectRoute(result: ClassifierOutcome, config: RoutingConfig, mode: Mode): Selection | undefined {
 	if (result.stopReason !== "stop") return undefined;
-	const sizeAnswer = result.answers[SIZE_QUESTION];
-	const size = finiteScore(sizeAnswer);
-	if (size === undefined) return undefined;
-	const confidence = sizeAnswer?.confidence ?? 0;
+	const size = scoreAnswer(result.answers[SIZE_QUESTION]);
+	const difficulty = scoreAnswer(result.answers[DIFFICULTY_QUESTION]);
+	if (!size || !difficulty) return undefined;
+	const confidence = Math.min(size.confidence, difficulty.confidence);
 	if (confidence < config.minConfidence) return undefined;
 
-	const tier = config.tiers[tierIndex(size, config)];
-	const effortScore = finiteScore(result.answers[EFFORT_QUESTION]);
-	const effort = effortScore === undefined ? undefined : config.efforts[clampIndex(effortScore, config.efforts.length)].thinking;
+	const sizeIndex = levelIndex(size.score, config.sizes.length);
+	const difficultyIndex = levelIndex(difficulty.score, config.difficulties.length);
+	const cell = config.grid[difficultyIndex][sizeIndex];
 	const override = config.overrides.find((o) => (result.answers[o.id]?.probability ?? 0) >= o.threshold);
 	return {
-		tier,
-		choice: { model: override?.models[mode] ?? tier.models[mode].model, thinking: effort ?? tier.models[mode].thinking },
+		size: config.sizes[sizeIndex],
+		difficulty: config.difficulties[difficultyIndex],
+		choice: { model: config.ladders[mode][override?.rung ?? cell.rung], thinking: cell.thinking },
 		confidence,
-		effort,
 		override: override?.id,
 	};
-}
-
-export function fallbackSelection(config: RoutingConfig, mode: Mode): Selection {
-	const tier = config.tiers[Math.floor((config.tiers.length - 1) / 2)];
-	return { tier, choice: tier.models[mode], confidence: 0 };
 }
 
 export interface ModelPlanInput {
@@ -300,13 +297,13 @@ const fill = (request: SpawnRequest, model: string, thinking: string): SpawnRequ
 });
 
 export function describeSelection(selection: Selection): string {
-	const parts = [selection.tier.size, selection.override, selection.effort && `effort ${selection.effort}`].filter(Boolean);
+	const parts = [selection.size.name, selection.difficulty.name, selection.override].filter(Boolean);
 	return `${parts.join(", ")} (${Math.round(selection.confidence * 100)}%)`;
 }
 
 /**
- * Explicit call values always win. A classifier tier fills what the call left open. Without one, the agent's or
- * parent's model is kept only if the mode allows its provider; otherwise the mode's middle tier stands in, so openai
+ * Explicit call values always win. A classifier selection fills what the call left open. Without one, the agent's or
+ * parent's model is kept only if the mode allows its provider; otherwise the mode's fallback rung stands in, so openai
  * mode never silently falls back to a Claude default.
  */
 export function planModel(input: ModelPlanInput): ModelPlan {
@@ -332,10 +329,14 @@ export function planModel(input: ModelPlanInput): ModelPlan {
 	if (request.model || (fallbackModel && allowedProviders(config, mode).has(providerOf(fallbackModel)))) {
 		return { request, agentModel, note };
 	}
-	const { tier, choice } = fallbackSelection(config, mode);
-	const model = resolveModel(choice.model, catalog);
+	const { rung, thinking } = config.fallback;
+	const model = resolveModel(config.ladders[mode][rung], catalog);
 	if (!model) return { request, agentModel, note };
-	return { request: fill(request, model, clampThinking(choice.thinking, model, config.thinkingRanges)), agentModel, note: `${mode} fallback: ${tier.size}${failure ? `; ${failure}` : ""}` };
+	return {
+		request: fill(request, model, clampThinking(thinking, model, config.thinkingRanges)),
+		agentModel,
+		note: `${mode} fallback: ${rung}${failure ? `; ${failure}` : ""}`,
+	};
 }
 
 export interface DecisionRecord {
@@ -350,6 +351,8 @@ export interface DecisionRecord {
 	thinking?: string;
 	note?: string;
 }
+
+export const LOGGED_TASK_CHARS = 4000;
 
 export function decisionRecord(input: {
 	time: Date;
@@ -369,7 +372,7 @@ export function decisionRecord(input: {
 		mode: input.mode,
 		agent: input.agent,
 		taskChars: input.task.length,
-		task: input.task.length > 400 ? `${input.task.slice(0, 397)}...` : input.task,
+		task: input.task.length > LOGGED_TASK_CHARS ? `${input.task.slice(0, LOGGED_TASK_CHARS - 3)}...` : input.task,
 		answers:
 			answers &&
 			Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, answer?.score ?? answer?.probability])),
