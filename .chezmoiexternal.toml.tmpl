@@ -10,6 +10,13 @@
 [".tmux/plugins/tpm"]
   type = "git-repo"
   url = "git@github.com:tmux-plugins/tpm.git"
+
+[".local/share/gigs-claude-marketplace"]
+  type = "git-repo"
+  url = "git@github.com:gigs/gigs-claude-marketplace.git"
+  refreshPeriod = "24h"
+  clone.args = ["--depth", "1"]
+  pull.args = ["--ff-only"]
 {{- if index . "work" }}
 
 [".local/share/chezmoi-work"]
