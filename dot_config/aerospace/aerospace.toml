@@ -248,3 +248,8 @@ run = 'move-node-to-workspace 5'
 [[on-window-detected]]
 if.app-id = 'com.spotify.client'
 run = 'move-node-to-workspace 9'
+
+[[on-window-detected]]
+if.app-id = 'com.granola.app'
+if.window-title-regex-substring = '^Nub$'
+run = 'layout floating'
