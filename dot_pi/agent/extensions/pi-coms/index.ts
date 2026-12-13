@@ -447,12 +447,15 @@ export default function (pi: ExtensionAPI) {
 	// delivery channel used by injectIncomingPrompt so the agent observes the
 	// result on its next turn without polling.
 	function injectResult(entry: OutboxEntry) {
-		const text = injectResultBody(entry);
+		enqueueUserMessage(injectResultBody(entry));
+	}
+
+	function enqueueUserMessage(text: string) {
 		const idle = currentCtx?.isIdle() ?? true;
 		if (idle) {
 			pi.sendUserMessage(text);
 		} else {
-			pi.sendUserMessage(text, { deliverAs: "followUp" });
+			pi.sendUserMessage(text, { deliverAs: "steer" });
 		}
 	}
 
@@ -481,13 +484,7 @@ export default function (pi: ExtensionAPI) {
 	function injectIncomingPrompt(msg: PromptMessage) {
 		inbox.set(msg.msgId, msg.from);
 		upsertPool(msg.from, "online");
-		const text = formatIncomingPrompt(msg);
-		const idle = currentCtx?.isIdle() ?? true;
-		if (idle) {
-			pi.sendUserMessage(text);
-		} else {
-			pi.sendUserMessage(text, { deliverAs: "followUp" });
-		}
+		enqueueUserMessage(formatIncomingPrompt(msg));
 		if (currentCtx?.hasUI) {
 			currentCtx.ui.notify(`Incoming prompt from ${peerHandle(msg.from)}`, "info");
 		}
