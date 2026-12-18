@@ -110,7 +110,7 @@ The mode's ladder turns the rung into a model:
 | Rung | `claude` (default) | `openai` | `mixed` |
 | --- | --- | --- | --- |
 | cheap | `claude-haiku-*` | `gpt-*-luna` | `gpt-*-luna` |
-| mid | `claude-sonnet-*` | `gpt-*-sol` | `claude-sonnet-*` |
+| mid | `claude-sonnet-*` | `gpt-*-terra` | `claude-sonnet-*` |
 | top | `claude-opus-*` | `gpt-*-sol` | `claude-opus-*` |
 
 A review keeps its cell's thinking level but moves to the top rung. `thinkingRanges` then clamps the chosen
@@ -165,7 +165,7 @@ back to the defaults. An override is any yes/no question with a `threshold` and 
   "thinkingRanges": [{ "model": "anthropic/claude-opus-*", "min": "medium", "max": "high" }],
   "ladders": {
     "claude": { "cheap": "anthropic/claude-haiku-*", "mid": "anthropic/claude-sonnet-*", "top": "anthropic/claude-opus-*" },
-    "openai": { "cheap": "openai-codex/gpt-*-luna", "mid": "openai-codex/gpt-*-sol", "top": "openai-codex/gpt-*-sol" },
+    "openai": { "cheap": "openai-codex/gpt-*-luna", "mid": "openai-codex/gpt-*-terra", "top": "openai-codex/gpt-*-sol" },
     "mixed": { "cheap": "openai-codex/gpt-*-luna", "mid": "anthropic/claude-sonnet-*", "top": "anthropic/claude-opus-*" }
   },
   "grid": [

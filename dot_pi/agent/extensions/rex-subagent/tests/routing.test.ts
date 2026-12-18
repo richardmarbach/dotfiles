@@ -44,6 +44,7 @@ const catalog = [
 	"anthropic/claude-sonnet-5-5",
 	"anthropic/claude-opus-5-5",
 	"openai-codex/gpt-6-luna",
+	"openai-codex/gpt-6.2-terra",
 	"openai-codex/gpt-6.2-sol",
 ].map((ref) => parseModelRef(ref)!);
 
@@ -93,7 +94,7 @@ test("selectRoute combines size and difficulty through the grid", () => {
 		["claude-sonnet-* high", "claude-sonnet-* high", "claude-opus-* medium"],
 		["claude-sonnet-* high", "claude-opus-* medium", "claude-opus-* high"],
 	]);
-	assert.equal(pick(2.2, 0.3, "openai"), "gpt-*-sol low");
+	assert.equal(pick(2.2, 0.3, "openai"), "gpt-*-terra low");
 	assert.equal(pick(0, 0, "mixed"), "gpt-*-luna low");
 	assert.equal(pick(1.6, 1.2, "mixed"), "claude-sonnet-* high");
 	assert.equal(pick(-4, 99), "claude-sonnet-* high");
@@ -197,7 +198,7 @@ test("planModel falls back to the agent's model when the mode allows it", () => 
 
 test("planModel replaces a default the mode forbids with the fallback rung", () => {
 	const result = plan("openai", { agentModel: "anthropic/claude-sonnet-*", failure: "timeout" });
-	assert.deepEqual(result.request, { model: "openai-codex/gpt-6.2-sol", thinking: "medium" });
+	assert.deepEqual(result.request, { model: "openai-codex/gpt-6.2-terra", thinking: "medium" });
 	assert.equal(result.note, "openai fallback: mid; timeout");
 	assert.equal(plan("claude", { parentModel: "openai-codex/gpt-6-luna" }).request.model, "anthropic/claude-sonnet-5-5");
 });

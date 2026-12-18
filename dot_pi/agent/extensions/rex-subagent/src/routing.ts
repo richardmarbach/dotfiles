@@ -124,7 +124,7 @@ export const DEFAULT_ROUTING: RoutingConfig = {
 	],
 	ladders: {
 		claude: { cheap: "anthropic/claude-haiku-*", mid: "anthropic/claude-sonnet-*", top: "anthropic/claude-opus-*" },
-		openai: { cheap: "openai-codex/gpt-*-luna", mid: "openai-codex/gpt-*-sol", top: "openai-codex/gpt-*-sol" },
+		openai: { cheap: "openai-codex/gpt-*-luna", mid: "openai-codex/gpt-*-terra", top: "openai-codex/gpt-*-sol" },
 		mixed: { cheap: "openai-codex/gpt-*-luna", mid: "anthropic/claude-sonnet-*", top: "anthropic/claude-opus-*" },
 	},
 	grid: [

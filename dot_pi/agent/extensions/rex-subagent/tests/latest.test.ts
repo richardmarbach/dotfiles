@@ -15,7 +15,7 @@ const catalog = [
 	"openai-codex/gpt-6.1-sol",
 	"openai-codex/gpt-6.2-sol",
 	"openai-codex/gpt-6-luna",
-	"openai-codex/gpt-6.2-sol",
+	"openai-codex/gpt-6.2-terra",
 	"openrouter/anthropic/claude-opus-9",
 ].map((ref) => {
 	const slash = ref.indexOf("/");
@@ -37,7 +37,7 @@ test("resolveLatest picks up a newly released model", () => {
 
 test("resolveLatest ignores dated snapshots, other providers and other families", () => {
 	assert.equal(resolveLatest("anthropic/claude-haiku-*", catalog), undefined);
-	assert.equal(resolveLatest("openai-codex/gpt-*-terra", catalog), undefined);
+	assert.equal(resolveLatest("openai-codex/gpt-*-astra", catalog), undefined);
 	assert.equal(resolveLatest("anthropic/claude-opus-*", catalog.filter((m) => m.provider !== "anthropic")), undefined);
 });
 
