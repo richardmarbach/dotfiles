@@ -94,7 +94,7 @@ request:
   not how much work there is, so a fifty-file rename that follows one pattern is mechanical. Both questions are told
   to ignore wording about importance or care, so "be careful, this is production" does not upgrade the model.
 - **Review** (yes/no) sends reviews, audits and critiques of existing work to the top rung whatever their size.
-  Acting on review feedback is not a review. The answer counts as yes at a probability of 0.7 or more.
+  Acting on review feedback is not a review. The answer counts as yes at a probability of 0.85 or more.
 
 Each score rounds to the nearest level, and `grid[difficulty][size]` picks a rung and a thinking level:
 
@@ -102,8 +102,8 @@ Each score rounds to the nearest level, and `grid[difficulty][size]` picks a run
 | --- | --- | --- | --- |
 | mechanical | cheap, low | cheap, low | mid, low |
 | routine | cheap, medium | mid, medium | mid, high |
-| tricky | top, medium | top, medium | top, medium |
-| hard | top, high | top, high | top, high |
+| tricky | mid, high | mid, high | top, medium |
+| hard | mid, high | top, medium | top, high |
 
 The mode's ladder turns the rung into a model:
 

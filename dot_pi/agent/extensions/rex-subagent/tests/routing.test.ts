@@ -91,13 +91,13 @@ test("selectRoute combines size and difficulty through the grid", () => {
 	assert.deepEqual(table, [
 		["claude-haiku-* low", "claude-haiku-* low", "claude-sonnet-* low"],
 		["claude-haiku-* medium", "claude-sonnet-* medium", "claude-sonnet-* high"],
-		["claude-opus-* medium", "claude-opus-* medium", "claude-opus-* medium"],
-		["claude-opus-* high", "claude-opus-* high", "claude-opus-* high"],
+		["claude-sonnet-* high", "claude-sonnet-* high", "claude-opus-* medium"],
+		["claude-sonnet-* high", "claude-opus-* medium", "claude-opus-* high"],
 	]);
 	assert.equal(pick(2.2, 0.3, "openai"), "gpt-*-sol low");
 	assert.equal(pick(0, 0, "mixed"), "gpt-*-luna low");
 	assert.equal(pick(1.6, 1.2, "mixed"), "claude-sonnet-* high");
-	assert.equal(pick(-4, 99), "claude-opus-* high");
+	assert.equal(pick(-4, 99), "claude-sonnet-* high");
 });
 
 test("selectRoute names the levels and takes the lower confidence", () => {
