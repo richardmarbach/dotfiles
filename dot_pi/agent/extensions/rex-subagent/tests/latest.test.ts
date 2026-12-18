@@ -15,7 +15,7 @@ const catalog = [
 	"openai-codex/gpt-6.1-sol",
 	"openai-codex/gpt-6.2-sol",
 	"openai-codex/gpt-6-luna",
-	"openai-codex/gpt-6.2-astra",
+	"openai-codex/gpt-6.2-sol",
 	"openrouter/anthropic/claude-opus-9",
 ].map((ref) => {
 	const slash = ref.indexOf("/");

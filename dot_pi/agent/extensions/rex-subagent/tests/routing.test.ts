@@ -45,7 +45,6 @@ const catalog = [
 	"anthropic/claude-opus-5-5",
 	"openai-codex/gpt-6-luna",
 	"openai-codex/gpt-6.2-sol",
-	"openai-codex/gpt-6.2-astra",
 ].map((ref) => parseModelRef(ref)!);
 
 const plan = (mode: Mode, extra: Partial<Parameters<typeof planModel>[0]> = {}) =>
@@ -134,7 +133,7 @@ test("selectRoute sends reviews to the top rung, keeping the cell's thinking", (
 	const small = selectRoute(scored(0, 1, 0.9, review(0.95)), DEFAULT_ROUTING, "claude")!;
 	assert.deepEqual(small.choice, { model: "anthropic/claude-opus-*", thinking: "medium" });
 	assert.equal(small.override, "review");
-	assert.equal(selectRoute(scored(1, 1, 0.9, review(0.95)), DEFAULT_ROUTING, "openai")!.choice.model, "openai-codex/gpt-*-astra");
+	assert.equal(selectRoute(scored(1, 1, 0.9, review(0.95)), DEFAULT_ROUTING, "openai")!.choice.model, "openai-codex/gpt-*-sol");
 	const notReview = selectRoute(scored(1, 1, 0.9, review(0.5)), DEFAULT_ROUTING, "claude")!;
 	assert.equal(notReview.override, undefined);
 	assert.equal(notReview.choice.model, "anthropic/claude-sonnet-*");
@@ -158,7 +157,7 @@ test("planModel resolves the selected rung to the newest model in its family", (
 		const result = plan(mode, { selection });
 		assert.equal(result.note, "auto: large, hard (80%)");
 		assert.equal(result.request.thinking, "high");
-		assert.equal(result.request.model, mode === "openai" ? "openai-codex/gpt-6.2-astra" : "anthropic/claude-opus-5-5");
+		assert.equal(result.request.model, mode === "openai" ? "openai-codex/gpt-6.2-sol" : "anthropic/claude-opus-5-5");
 	}
 });
 
